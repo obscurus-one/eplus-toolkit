@@ -93,11 +93,16 @@ pub fn locate_adb() -> Option<String> {
         .or_else(|_| std::env::var("USERPROFILE"))
         .unwrap_or_default();
 
-    let candidates: Vec<PathBuf> = if cfg!(target_os = "windows") {
+    let exe_dir = std::env::current_exe()
+        .ok()
+        .and_then(|p| p.parent().map(|d| d.to_path_buf()));
+
+    let mut candidates: Vec<PathBuf> = if cfg!(target_os = "windows") {
         let local_appdata = std::env::var("LOCALAPPDATA").unwrap_or_else(|_| home.clone());
         let program_files =
             std::env::var("PROGRAMFILES").unwrap_or_else(|_| "C:\\Program Files".to_string());
         vec![
+            PathBuf::from("adb.exe"),
             PathBuf::from("platform-tools/adb.exe"),
             PathBuf::from(&local_appdata).join("google-ai/platform-tools/adb.exe"),
             PathBuf::from(&home).join("AppData/Local/Android/Sdk/platform-tools/adb.exe"),
@@ -125,6 +130,12 @@ pub fn locate_adb() -> Option<String> {
             PathBuf::from("/opt/android-sdk/platform-tools/adb"),
         ]
     };
+
+    if let Some(dir) = exe_dir {
+        let bin = if cfg!(windows) { "adb.exe" } else { "adb" };
+        candidates.insert(0, dir.join("platform-tools").join(bin));
+        candidates.insert(0, dir.join(bin));
+    }
 
     candidates
         .into_iter()

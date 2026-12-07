@@ -309,7 +309,6 @@ pub fn connect_frida_websocket_dbus(
                 }
             }
             shutdown_rx.store(true, Ordering::Relaxed);
-            #[cfg(unix)]
             let _ = bridge_writer.shutdown(std::net::Shutdown::Both);
         })
         .map_err(|e| format!("Failed spawning Frida WS reader thread: {e}"))?;

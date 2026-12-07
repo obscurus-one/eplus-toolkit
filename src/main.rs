@@ -1,3 +1,5 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
 #[allow(dead_code)]
 mod adb;
 #[allow(dead_code)]
@@ -24,8 +26,21 @@ use gpui::{
 };
 use ui::ToolkitApp;
 
+fn resolve_app_root() -> std::path::PathBuf {
+    let cwd = std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from("."));
+    if cwd.join("Cargo.toml").is_file() {
+        return cwd;
+    }
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(dir) = exe.parent() {
+            return dir.to_path_buf();
+        }
+    }
+    cwd
+}
+
 fn main() {
-    let repo = std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from("."));
+    let repo = resolve_app_root();
     // Validate SKU catalog at startup so invalid catalog fails closed immediately.
     let _ = catalog::shared_catalog();
 

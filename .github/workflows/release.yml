@@ -1,0 +1,217 @@
+name: Release (Linux & Windows Portable)
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to create (e.g. v0.1.0 or v0.1.0-rc.1)"
+        type: string
+        required: true
+      prerelease:
+        description: "Mark as pre-release"
+        type: boolean
+        required: false
+        default: false
+
+concurrency:
+  group: release-${{ github.ref_name }}-${{ inputs.tag }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  build-linux:
+    name: Build Linux x86_64
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Linux GPUI system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            pkg-config \
+            libxcb1-dev \
+            libxcb-xkb-dev \
+            libxkbcommon-dev \
+            libxkbcommon-x11-dev \
+            libwayland-dev \
+            libfontconfig1-dev \
+            libvulkan-dev
+
+      - name: Setup Rust stable toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo registry and target
+        uses: Swatinem/rust-cache@v2
+
+      - name: Run unit tests
+        run: cargo test --locked
+
+      - name: Build release binary
+        run: cargo build --release --locked
+
+      - name: Package Linux archive
+        run: |
+          mkdir -p dist/eplus-toolkit-linux-x86_64
+          cp target/release/eplus-toolkit dist/eplus-toolkit-linux-x86_64/
+          cp README.md dist/eplus-toolkit-linux-x86_64/
+          tar -C dist -czf dist/eplus-toolkit-linux-x86_64.tar.gz eplus-toolkit-linux-x86_64
+
+      - name: Upload Linux release artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: eplus-toolkit-linux-x86_64
+          path: dist/eplus-toolkit-linux-x86_64.tar.gz
+          if-no-files-found: error
+
+  build-windows:
+    name: Build Windows x86_64 Portable
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Rust stable toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo registry and target
+        uses: Swatinem/rust-cache@v2
+
+      - name: Locate Windows SDK fxc.exe for GPUI HLSL shaders
+        shell: pwsh
+        run: |
+          $cmd = Get-Command fxc.exe -ErrorAction SilentlyContinue
+          $fxcPath = if ($cmd) {
+            $cmd.Source
+          } else {
+            (Get-ChildItem -Path "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\fxc.exe" -ErrorAction SilentlyContinue |
+              Sort-Object FullName -Descending |
+              Select-Object -First 1).FullName
+          }
+          if (-not $fxcPath) {
+            Write-Error "Could not locate Windows SDK fxc.exe"
+            exit 1
+          }
+          "GPUI_FXC_PATH=$fxcPath" | Out-File -FilePath $env:GITHUB_ENV -Append
+
+      - name: Run unit tests
+        shell: pwsh
+        env:
+          RUSTFLAGS: -C target-feature=+crt-static
+        run: cargo test --locked
+
+      - name: Build portable Windows binary (static CRT)
+        shell: pwsh
+        env:
+          RUSTFLAGS: -C target-feature=+crt-static
+        run: cargo build --release --locked
+
+      - name: Package Windows portable zip
+        shell: pwsh
+        run: |
+          $bundleDir = "dist\eplus-toolkit-windows-x86_64-portable"
+          New-Item -ItemType Directory -Force -Path $bundleDir | Out-Null
+          Copy-Item "target\release\eplus-toolkit.exe" "$bundleDir\"
+          Copy-Item "README.md" "$bundleDir\"
+          $readmeLines = @(
+            'ePlus AI Toolkit — Windows x86_64 Portable'
+            '==========================================='
+            ''
+            'Cara pakai (Portable, tanpa instalasi / tanpa Python):'
+            '1. Ekstrak seluruh isi folder ini ke folder mana saja (misalnya D:\eplus-toolkit\).'
+            '2. Pastikan Android Debug Bridge (adb.exe) tersedia lewat salah satu cara berikut:'
+            '   - Taruh adb.exe (beserta AdbWinApi.dll & AdbWinUsbApi.dll) di folder yang sama dengan eplus-toolkit.exe, ATAU di subfolder platform-tools\adb.exe.'
+            '   - ATAU pastikan adb.exe sudah ada di PATH sistem Windows / bawaan emulator (MuMuPlayer / Nox / LDPlayer).'
+            '3. Klik dua kali eplus-toolkit.exe.'
+            '   - Tidak memerlukan Visual C++ Redistributable (VC++ CRT di-link statis).'
+            '   - Folder logs\ dan multiline-ultra-report\ dibuat otomatis di sebelah eplus-toolkit.exe.'
+            ''
+            'Catatan Keselamatan & Biaya:'
+            '- Tombol "Scan Pro Trials" bersifat read-only.'
+            '- Tahap checkout berbayar selalu membutuhkan konfirmasi eksplisit di UI sebelum dijalankan.'
+          )
+          Set-Content -Path "$bundleDir\README-WINDOWS-PORTABLE.txt" -Value ($readmeLines -join [Environment]::NewLine) -Encoding UTF8
+          Compress-Archive -Path $bundleDir -DestinationPath "dist\eplus-toolkit-windows-x86_64-portable.zip" -Force
+
+      - name: Upload Windows release artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: eplus-toolkit-windows-x86_64-portable
+          path: dist/eplus-toolkit-windows-x86_64-portable.zip
+          if-no-files-found: error
+
+  publish-release:
+    name: Create GitHub Release
+    needs: [build-linux, build-windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      INPUT_TAG: ${{ inputs.tag }}
+      INPUT_PRERELEASE: ${{ inputs.prerelease }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download built artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Validate tag, generate checksums, and publish release
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          if [ "$GITHUB_EVENT_NAME" = "push" ]; then
+            RELEASE_TAG="$GITHUB_REF_NAME"
+          else
+            RELEASE_TAG="$INPUT_TAG"
+          fi
+
+          if [[ ! "$RELEASE_TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Tag must match vX.Y.Z or vX.Y.Z-prerelease (got: '$RELEASE_TAG')."
+            exit 1
+          fi
+
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            echo "::error::Release $RELEASE_TAG already exists; refusing to overwrite."
+            exit 1
+          fi
+
+          cd release-assets
+          sha256sum \
+            eplus-toolkit-linux-x86_64.tar.gz \
+            eplus-toolkit-windows-x86_64-portable.zip \
+            > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+          args=(
+            release create "$RELEASE_TAG"
+            eplus-toolkit-linux-x86_64.tar.gz
+            eplus-toolkit-windows-x86_64-portable.zip
+            SHA256SUMS.txt
+            --title "ePlus AI Toolkit $RELEASE_TAG"
+            --generate-notes
+          )
+
+          if ! git rev-parse -q --verify "refs/tags/$RELEASE_TAG" >/dev/null; then
+            args+=(--target "$GITHUB_SHA")
+          fi
+
+          if [[ "$RELEASE_TAG" == *-* ]] || [ "$INPUT_PRERELEASE" = "true" ]; then
+            args+=(--prerelease)
+          else
+            args+=(--latest)
+          fi
+
+          gh "${args[@]}"
+          echo "Published https://github.com/$GITHUB_REPOSITORY/releases/tag/$RELEASE_TAG"

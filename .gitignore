@@ -1,5 +1,6 @@
-# Rust build artifacts
+# Rust build artifacts & portable dist bundles
 /target/
+/dist/
 **/*.rs.bk
 
 # Runtime logs, reports, and account state (never commit sensitive data)
