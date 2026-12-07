@@ -1,0 +1,59 @@
+{
+  "schema_version": 1,
+  "description": "Shared product catalog for the maintained dashboard and read-only diagnostics.",
+  "pro_trials": {
+    "description": "Google AI Pro trial products. pro_trials.py scans them read-only; the dashboard Pro tab (pro_trial_stack.py --launch) can open ONE Google Play checkout with the zero-priced offers you approve, which may lead to real charges. The user taps Subscribe in Google Play. Maximum 30 entries.",
+    "products": [
+      "g1.2tb.ai.18months_eft",
+      "g1.2tb.ai.15months_eft",
+      "g1.2tb.ai.12months_eft",
+      "g1.2tb.ai.9months_eft",
+      "g1.2tb.ai.6months_eft",
+      "g1.2tb.ai.4months_eft",
+      "g1.2tb.ai.3months_eft",
+      "g1.2tb.ai.2months_eft",
+      "g1.2tb.ai.1month_eft",
+      "g1.2tb.ai.subs_variant",
+      "g1.5tb.ai.12months_eft",
+      "g1.5tb.ai.6months_eft",
+      "g1.30tb.ai.12months_eft",
+      "g1.play.2tb.ai",
+      "g1.play.2tb.ai.student",
+      "g1.play.ai",
+      "g1.ai.2tb.12months_eft",
+      "g1.ai.5tb.12months_eft",
+      "g1.gemini.2tb.12months_eft"
+    ],
+    "reference_product": "g1.2tb.ai.subs_variant"
+  },
+  "plan_a": {
+    "description": "Plan A monthly bundle used by multiline_ultra.py.",
+    "base": "g1.30gb",
+    "gmail_addon": "g1.workspace_addon",
+    "ultra": "g1.ai.pro"
+  },
+  "legacy_queries": {
+    "description": "Historical product lists for read-only metadata diagnostics; no checkout support.",
+    "auto": [
+      "g1.play.20tb",
+      "g1.play.ai.pro",
+      "g1.30tb"
+    ],
+    "20x": [
+      "g1.play.ai.pro",
+      "g1.ai.pro",
+      "g1.30tb"
+    ],
+    "5x": [
+      "g1.play.20tb"
+    ]
+  },
+  "display": {
+    "description": "Display-only hints; they never change billing behaviour.",
+    "ultra_product_markers": [
+      "20tb",
+      "30tb"
+    ],
+    "pro_15_month_product": "g1.2tb.ai.15months_eft"
+  }
+}

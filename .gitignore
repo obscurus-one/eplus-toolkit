@@ -1,0 +1,20 @@
+# Rust build artifacts
+/target/
+**/*.rs.bk
+
+# Runtime logs, reports, and account state (never commit sensitive data)
+/logs/
+/ultra0-report/
+/multiline-ultra-report/
+*.log
+
+# Local screenshots / scratch files
+/screenshot/
+*.png
+*.jpg
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
